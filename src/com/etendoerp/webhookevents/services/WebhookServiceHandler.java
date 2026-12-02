@@ -148,7 +148,7 @@ public class WebhookServiceHandler extends HttpBaseServlet {
       var message = Utility.messageBD(new DalConnectionProvider(false), "smfwhe_actionNotFound",
           OBContext.getOBContext().getLanguage().getLanguage());
       message = String.format(message, name);
-      log.error(message);
+      log.warn(message);
       throw new WebhookNotfoundException(message);
     }
     return action;
