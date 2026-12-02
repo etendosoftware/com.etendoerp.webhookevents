@@ -5,6 +5,8 @@ import static com.etendoerp.webhookevents.WebhookTestConstants.CONTENT_TYPE;
 import static com.etendoerp.webhookevents.WebhookTestConstants.GET_DEFINED_WEBHOOK_ROLE;
 import static org.junit.Assert.assertNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -141,6 +143,8 @@ class WebhookServiceHandlerTest {
   private static final String TEST_JAVA_CLASS = "com.test.TestWebhookService";
   private static final String TEST_WEBHOOK_PATH = "/testWebhook";
   private static final String PARAM_NAME = "name";
+  private static final String NONEXISTENT_WEBHOOK = "nonexistent";
+  private static final String MSG_ACTION_NOT_FOUND = "smfwhe_actionNotFound";
   private static final String PARAM_API_KEY = "apikey";
   private static final String QUERY_NAME_FILTER = "name = :name";
   private static final String CONTENT_TYPE_JSON = "application/json";
@@ -223,20 +227,86 @@ class WebhookServiceHandlerTest {
    */
   @Test
   void testDoGetWithWebhookNotFound() {
-    when(mockRequest.getParameter(PARAM_NAME)).thenReturn("nonexistent");
-    when(mockRequest.getPathInfo()).thenReturn("/nonexistent");
+    when(mockRequest.getParameter(PARAM_NAME)).thenReturn(NONEXISTENT_WEBHOOK);
+    when(mockRequest.getPathInfo()).thenReturn("/" + NONEXISTENT_WEBHOOK);
     when(mockOBDal.createQuery(DefinedWebHook.class, QUERY_NAME_FILTER)).thenReturn(mockWebhookQuery);
-    when(mockWebhookQuery.setNamedParameter(PARAM_NAME, "nonexistent")).thenReturn(mockWebhookQuery);
+    when(mockWebhookQuery.setNamedParameter(PARAM_NAME, NONEXISTENT_WEBHOOK)).thenReturn(mockWebhookQuery);
     when(mockWebhookQuery.setMaxResult(1)).thenReturn(mockWebhookQuery);
     when(mockWebhookQuery.uniqueResult()).thenReturn(null);
 
     mockedUtility.when(() -> Utility.messageBD(any(DalConnectionProvider.class),
-            eq("smfwhe_actionNotFound"), eq(LANGUAGE_EN_US)))
+            eq(MSG_ACTION_NOT_FOUND), eq(LANGUAGE_EN_US)))
         .thenReturn("Action not found: %s");
 
     webhookServiceHandler.doGet(mockRequest, mockResponse);
 
     verify(mockResponse).setStatus(HttpStatus.SC_NOT_FOUND);
+  }
+
+  /**
+   * Tests that a request for a webhook that does not exist is logged once as WARN and never as ERROR,
+   * while the response is still a 404.
+   */
+  @Test
+  void testDoGetWithWebhookNotFoundLogsWarnNotError() {
+    when(mockRequest.getParameter(PARAM_NAME)).thenReturn(NONEXISTENT_WEBHOOK);
+    when(mockRequest.getParameter(PARAM_API_KEY)).thenReturn(TEST_API_KEY);
+    when(mockRequest.getPathInfo()).thenReturn("/" + NONEXISTENT_WEBHOOK);
+    when(mockOBDal.createQuery(DefinedWebHook.class, QUERY_NAME_FILTER)).thenReturn(mockWebhookQuery);
+    when(mockWebhookQuery.setNamedParameter(PARAM_NAME, NONEXISTENT_WEBHOOK)).thenReturn(mockWebhookQuery);
+    when(mockWebhookQuery.setMaxResult(1)).thenReturn(mockWebhookQuery);
+    when(mockWebhookQuery.uniqueResult()).thenReturn(null);
+    mockedUtility.when(() -> Utility.messageBD(any(DalConnectionProvider.class),
+            eq(MSG_ACTION_NOT_FOUND), eq(LANGUAGE_EN_US)))
+        .thenReturn("Action '%s' not found.");
+
+    org.apache.logging.log4j.core.Logger coreLogger =
+        (org.apache.logging.log4j.core.Logger) org.apache.logging.log4j.LogManager.getLogger(
+            WebhookServiceHandler.class);
+    org.apache.logging.log4j.Level previousLevel = coreLogger.getLevel();
+    CapturingAppender appender = new CapturingAppender();
+    appender.start();
+    coreLogger.addAppender(appender);
+    coreLogger.setLevel(org.apache.logging.log4j.Level.ALL);
+    try {
+      webhookServiceHandler.doGet(mockRequest, mockResponse);
+    } finally {
+      coreLogger.removeAppender(appender);
+      coreLogger.setLevel(previousLevel);
+      appender.stop();
+    }
+
+    verify(mockResponse).setStatus(HttpStatus.SC_NOT_FOUND);
+    assertEquals(0, appender.messagesAt(org.apache.logging.log4j.Level.ERROR).size());
+    List<String> warns = appender.messagesAt(org.apache.logging.log4j.Level.WARN);
+    assertEquals(1, warns.size());
+    assertTrue(warns.get(0).contains(NONEXISTENT_WEBHOOK));
+    assertFalse(warns.get(0).contains(TEST_API_KEY));
+  }
+
+  /** Test appender that records the level and formatted message of every event it receives. */
+  private static class CapturingAppender extends org.apache.logging.log4j.core.appender.AbstractAppender {
+    private final List<org.apache.logging.log4j.core.LogEvent> events = new ArrayList<>();
+
+    CapturingAppender() {
+      super("ETP6542CapturingAppender", null, null, true,
+          org.apache.logging.log4j.core.config.Property.EMPTY_ARRAY);
+    }
+
+    @Override
+    public void append(org.apache.logging.log4j.core.LogEvent event) {
+      events.add(event.toImmutable());
+    }
+
+    List<String> messagesAt(org.apache.logging.log4j.Level level) {
+      List<String> result = new ArrayList<>();
+      for (org.apache.logging.log4j.core.LogEvent e : events) {
+        if (e.getLevel() == level) {
+          result.add(e.getMessage().getFormattedMessage());
+        }
+      }
+      return result;
+    }
   }
 
   /**
@@ -407,7 +477,7 @@ class WebhookServiceHandlerTest {
     when(mockWebhookQuery.uniqueResult()).thenReturn(null);
 
     mockedUtility.when(() -> Utility.messageBD(any(DalConnectionProvider.class),
-            eq("smfwhe_actionNotFound"), eq(LANGUAGE_EN_US)))
+            eq(MSG_ACTION_NOT_FOUND), eq(LANGUAGE_EN_US)))
         .thenReturn("Action not found: %s");
 
     var method = WebhookServiceHandler.class.getDeclaredMethod("getAction", String.class);
