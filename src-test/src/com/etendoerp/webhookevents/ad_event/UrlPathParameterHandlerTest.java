@@ -12,8 +12,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.openbravo.base.exception.OBException;
 import org.openbravo.base.model.Entity;
@@ -54,7 +54,7 @@ public class UrlPathParameterHandlerTest extends OBBaseTest {
    *
    * @throws Exception If any error occurs during test environment setup
    */
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     super.setUp();
 
