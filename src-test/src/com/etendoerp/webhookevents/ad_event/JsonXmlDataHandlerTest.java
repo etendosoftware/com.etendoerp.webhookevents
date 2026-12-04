@@ -14,8 +14,8 @@ import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Method;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.openbravo.base.exception.OBException;
 import org.openbravo.base.model.Entity;
@@ -57,7 +57,7 @@ public class JsonXmlDataHandlerTest extends OBBaseTest {
    * @throws Exception
    *     if there is an error during setup
    */
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     super.setUp();
 

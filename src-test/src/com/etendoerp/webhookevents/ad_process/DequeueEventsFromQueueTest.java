@@ -254,10 +254,10 @@ class DequeueEventsFromQueueTest {
     when(queueCriteria.scroll()).thenReturn(scroller);
 
     Boolean[] nextReturn = new Boolean[entries.length + 1];
-    Object[][] getReturn = new Object[entries.length][];
+    Object[] getReturn = new Object[entries.length];
     for (int i = 0; i < entries.length; i++) {
       nextReturn[i] = true;
-      getReturn[i] = new Object[] { entries[i] };
+      getReturn[i] = entries[i];
     }
     nextReturn[entries.length] = false;
     when(scroller.next()).thenReturn(nextReturn[0],
